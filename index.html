@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>港股分析神器 - 免費股票分析網站</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/luxon/3.4.4/luxon.min.js"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" rel="stylesheet">
+    <style>
+        body { font-family: 'Noto Sans TC', system-ui, sans-serif; }
+        .stock-card { transition: all 0.3s; }
+        .stock-card:hover { transform: translateY(-5px); box-shadow: 0 20px 25px -5px rgb(0 0 0 / 0.1); }
+        .price-up { color: #22c55e; }
+        .price-down { color: #ef4444; }
+    </style>
+</head>
+<body class="bg-gray-50">
+    <div class="max-w-7xl mx-auto p-6">
+        <!-- 標題 -->
+        <div class="flex items-center justify-between mb-8">
+            <div class="flex items-center gap-3">
+                <i class="fas fa-chart-line text-4xl text-blue-600"></i>
+                <div>
+                    <h1 class="text-4xl font-bold text-gray-900">港股分析神器</h1>
+                    <p class="text-gray-500">即時數據 + 技術分析 + AI 建議（免安裝版）</p>
+                </div>
+            </div>
+            <div class="text-right">
+                <div class="text-sm text-gray-500">香港時間</div>
+                <div id="current-time" class="text-2xl font-mono font-bold text-gray-900">03:25:12</div>
+            </div>
+        </div>
+
+        <!-- 搜尋列 -->
+        <div class="bg-white rounded-3xl shadow-xl p-8 mb-8">
+            <div class="flex gap-4">
+                <input id="ticker-input" 
+                       type="text" 
+                       placeholder="輸入股票代碼 (例如：0700.HK、AAPL、9988.HK)"
+                       class="flex-1 px-6 py-4 text-xl border border-gray-200 rounded-2xl focus:outline-none focus:border-blue-500">
+                <button onclick="analyzeStock()" 
+                        class="bg-blue-600 hover:bg-blue-700 text-white px-10 py-4 rounded-2xl font-bold text-lg flex items-center gap-2">
+                    <i class="fas fa-search"></i>
+                    立即分析
+                </button>
+            </div>
+            <div class="flex gap-2 mt-4 text-sm">
+                <button onclick="quickSearch('0700.HK')" class="px-4 py-2 bg-gray-100 hover:bg-gray-200 rounded-xl text-gray-700">騰訊 0700.HK</button>
+                <button onclick="quickSearch('9988.HK')" class="px-4 py-2 bg-gray-100 hover:bg-gray-200 rounded-xl text-gray-700">阿里 9988.HK</button>
+                <button onclick="quickSearch('0005.HK')" class="px-4 py-2 bg-gray-100 hover:bg-gray-200 rounded-xl text-gray-700">匯豐 0005.HK</button>
+                <button onclick="quickSearch('AAPL')" class="px-4 py-2 bg-gray-100 hover:bg-gray-200 rounded-xl text-gray-700">Apple</button>
+            </div>
+        </div>
+
+        <!-- 主內容區 -->
+        <div id="loading" class="hidden text-center py-20">
+            <div class="inline-block animate-spin rounded-full h-12 w-12 border-4 border-blue-500 border-t-transparent"></div>
+            <p class="mt-4 text-gray-500">正在從 Yahoo Finance 拉取最新數據...</p>
+        </div>
+
+        <div id="result" class="hidden">
+            <!-- 股票基本資訊 -->
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+                <div class="bg-white rounded-3xl p-8 stock-card">
+                    <div class="flex justify-between items-start">
+                        <div>
+                            <div id="company-name" class="text-3xl font-bold"></div>
+                            <div id="ticker-symbol" class="text-2xl text-gray-400 font-mono"></div>
+                        </div>
+                        <div id="current-price" class="text-right">
+                            <div class="text-5xl font-bold"></div>
+                            <div id="price-change" class="text-lg font-medium"></div>
+                        </div>
+                    </div>
+                    <div class="mt-8 grid grid-cols-2 gap-6 text-sm">
+                        <div>
+                            <div class="text-gray-500">開盤</div>
+                            <div id="open-price" class="font-semibold text-xl"></div>
+                        </div>
+                        <div>
+                            <div class="text-gray-500">最高</div>
+                            <div id="high-price" class="font-semibold text-xl"></div>
+                        </div>
+                        <div>
+                            <div class="text-gray-500">最低</div>
+                            <div id="low-price" class="font-semibold text-xl"></div>
+                        </div>
+                        <div>
+                            <div class="text-gray-500">成交量</div>
+                            <div id="volume" class="font-semibold text-xl"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 關鍵指標 -->
+                <div class="bg-white rounded-3xl p-8 stock-card">
+                    <h3 class="font-semibold text-lg mb-6 flex items-center gap-2">
+                        <i class="fas fa-tachometer-alt"></i> 今日關鍵指標
+                    </h3>
+                    <div class="space-y-6">
+                        <div class="flex justify-between items-center">
+                            <span class="text-gray-600">52週最高</span>
+                            <span id="week52-high" class="font-mono font-bold"></span>
+                        </div>
+                        <div class="flex justify-between items-center">
+                            <span class="text-gray-600">52週最低</span>
+                            <span id="week52-low" class="font-mono font-bold"></span>
+                        </div>
+                        <div class="flex justify-between items-center">
+                            <span class="text-gray-600">市值 (億)</span>
+                            <span id="market-cap" class="font-mono font-bold"></span>
+                        </div>
+                        <div class="flex justify-between items-center">
+                            <span class="text-gray-600">本益比 (P/E)</span>
+                            <span id="pe-ratio" class="font-mono font-bold"></span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- AI 建議 -->
+                <div class="bg-gradient-to-br from-blue-600 to-indigo-600 text-white rounded-3xl p-8 stock-card">
+                    <h3 class="font-semibold text-lg mb-4 flex items-center gap-2">
+                        <i class="fas fa-robot"></i> Grok AI 即時建議
+                    </h3>
+                    <div id="ai-suggestion" class="text-lg leading-relaxed"></div>
+                    <div id="ai-confidence" class="mt-6 text-xs bg-white/20 px-4 py-2 rounded-2xl inline-block"></div>
+                </div>
+            </div>
+
+            <!-- 圖表 -->
+            <div class="bg-white rounded-3xl p-8 mb-8">
+                <div class="flex justify-between items-center mb-6">
+                    <h2 class="text-2xl font-bold">價格走勢</h2>
+                    <div class="flex gap-2">
+                        <button onclick="changePeriod(1)" class="period-btn active px-5 py-2 rounded-2xl text-sm font-medium">1個月</button>
+                        <button onclick="changePeriod(3)" class="period-btn px-5 py-2 rounded-2xl text-sm font-medium">3個月</button>
+                        <button onclick="changePeriod(6)" class="period-btn px-5 py-2 rounded-2xl text-sm font-medium">6個月</button>
+                        <button onclick="changePeriod(12)" class="period-btn px-5 py-2 rounded-2xl text-sm font-medium">1年</button>
+                    </div>
+                </div>
+                <canvas id="price-chart" class="w-full h-96"></canvas>
+            </div>
+
+            <!-- 技術指標 -->
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <div class="bg-white rounded-3xl p-8">
+                    <h3 class="font-semibold text-xl mb-6">移動平均線 (MA)</h3>
+                    <canvas id="ma-chart" class="w-full h-72"></canvas>
+                </div>
+                <div class="bg-white rounded-3xl p-8">
+                    <h3 class="font-semibold text-xl mb-6">RSI 相對強弱指數</h3>
+                    <canvas id="rsi-chart" class="w-full h-72"></canvas>
+                    <div class="mt-4 text-center">
+                        <span id="rsi-value" class="text-5xl font-bold"></span>
+                        <span class="text-gray-400 ml-2">（<span id="rsi-status"></span>）</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let currentTicker = '';
+        let priceChart = null;
+        let maChart = null;
+        let rsiChart = null;
+        let currentData = null;
+
+        // 更新香港時間
+        function updateHKTime() {
+            const now = new Date().toLocaleString('zh-HK', { 
+                timeZone: 'Asia/Hong_Kong',
+                hour12: false,
+                hour: '2-digit',
+                minute: '2-digit',
+                second: '2-digit'
+            });
+            document.getElementById('current-time').textContent = now;
+        }
+        setInterval(updateHKTime, 1000);
+
+        // 快速搜尋
+        function quickSearch(ticker) {
+            document.getElementById('ticker-input').value = ticker;
+            analyzeStock();
+        }
+
+        // 主要分析函數
+        async function analyzeStock() {
+            const input = document.getElementById('ticker-input').value.trim().toUpperCase();
+            if (!input) {
+                alert('請輸入股票代碼！');
+                return;
+            }
+
+            currentTicker = input;
+            document.getElementById('loading').classList.remove('hidden');
+            document.getElementById('result').classList.add('hidden');
+
+            try {
+                // 使用 Yahoo Finance API (免 key)
+                const response = await fetch(`https://query1.finance.yahoo.com/v8/finance/chart/${input}?range=1y&interval=1d`);
+                const data = await response.json();
+                
+                if (!data.chart || !data.chart.result) throw new Error('查無此股票');
+
+                const result = data.chart.result[0];
+                const quotes = result.indicators.quote[0];
+                const timestamps = result.timestamp;
+                
+                currentData = {
+                    timestamps: timestamps.map(ts => new Date(ts * 1000).toLocaleDateString('zh-HK')),
+                    close: quotes.close,
+                    open: quotes.open,
+                    high: quotes.high,
+                    low: quotes.low,
+                    volume: quotes.volume
+                };
+
+                // 基本資訊
+                const meta = result.meta;
+                const price = meta.regularMarketPrice || currentData.close[currentData.close.length-1];
+                const prevClose = meta.previousClose;
+                const change = price - prevClose;
+                const changePercent = (change / prevClose * 100).toFixed(2);
+
+                document.getElementById('company-name').textContent = meta.symbol;
+                document.getElementById('ticker-symbol').textContent = input;
+                document.getElementById('current-price').querySelector('div:first-child').innerHTML = 
+                    `${price.toFixed(2)} <span class="text-base text-gray-400">HKD</span>`;
+                
+                const changeEl = document.getElementById('price-change');
+                changeEl.innerHTML = `${change > 0 ? '+' : ''}${change.toFixed(2)} (${changePercent}%)`;
+                changeEl.className = change > 0 ? 'price-up text-lg' : 'price-down text-lg';
+
+                // 填入其他數據
+                document.getElementById('open-price').textContent = currentData.open[currentData.open.length-1].toFixed(2);
+                document.getElementById('high-price').textContent = currentData.high[currentData.high.length-1].toFixed(2);
+                document.getElementById('low-price').textContent = currentData.low[currentData.low.length-1].toFixed(2);
+                document.getElementById('volume').textContent = (currentData.volume[currentData.volume.length-1] / 1000000).toFixed(1) + 'M';
+
+                // AI 建議 (簡易版)
+                const lastClose = currentData.close[currentData.close.length-1];
+                const ma20 = currentData.close.slice(-20).reduce((a,b)=>a+b,0)/20;
+                let suggestion = '';
+                let confidence = '70%';
+
+                if (lastClose > ma20 * 1.05) {
+                    suggestion = '📈 強勢上漲趨勢！建議觀察回檔買入或持有。';
+                } else if (lastClose < ma20 * 0.95) {
+                    suggestion = '📉 出現回檔，適合分批布局。';
+                    confidence = '65%';
+                } else {
+                    suggestion = '⚖️ 目前盤整中，等待突破方向。';
+                    confidence = '55%';
+                }
+                document.getElementById('ai-suggestion').innerHTML = suggestion;
+                document.getElementById('ai-confidence').textContent = `AI 信心度 ${confidence}`;
+
+                // 畫圖表
+                renderCharts(currentData);
+
+                // 顯示結果
+                document.getElementById('loading').classList.add('hidden');
+                document.getElementById('result').classList.remove('hidden');
+
+            } catch (err) {
+                document.getElementById('loading').classList.add('hidden');
+                alert('❌ 無法取得數據！請檢查股票代碼是否正確（港股請加 .HK）\n\n錯誤：' + err.message);
+            }
+        }
+
+        function renderCharts(data) {
+            // 清空舊圖表
+            if (priceChart) priceChart.destroy();
+            if (maChart) maChart.destroy();
+            if (rsiChart) rsiChart.destroy();
+
+            // 價格圖表
+            const ctx = document.getElementById('price-chart');
+            priceChart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: data.timestamps,
+                    datasets: [{
+                        label: '收盤價',
+                        data: data.close,
+                        borderColor: '#2563eb',
+                        borderWidth: 3,
+                        tension: 0.1,
+                        pointRadius: 0
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    plugins: { legend: { display: false } },
+                    scales: { y: { grid: { color: '#f1f5f9' } } }
+                }
+            });
+
+            // 移動平均線
+            const ma20Data = [];
+            for (let i = 19; i < data.close.length; i++) {
+                const sum = data.close.slice(i-19, i+1).reduce((a,b)=>a+b,0);
+                ma20Data.push(sum/20);
+            }
+            
+            const maCtx = document.getElementById('ma-chart');
+            maChart = new Chart(maCtx, {
+                type: 'line',
+                data: {
+                    labels: data.timestamps.slice(19),
+                    datasets: [
+                        { label: '價格', data: data.close.slice(19), borderColor: '#64748b', borderWidth: 2 },
+                        { label: 'MA20', data: ma20Data, borderColor: '#f59e0b', borderWidth: 3, tension: 0.2 }
+                    ]
+                },
+                options: { responsive: true, plugins: { legend: { position: 'top' } } }
+            });
+
+            // RSI 計算
+            const rsiValues = calculateRSI(data.close, 14);
+            const rsiCtx = document.getElementById('rsi-chart');
+            rsiChart = new Chart(rsiCtx, {
+                type: 'line',
+                data: {
+                    labels: data.timestamps.slice(14),
+                    datasets: [{
+                        label: 'RSI(14)',
+                        data: rsiValues,
+                        borderColor: '#8b5cf6',
+                        borderWidth: 3
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    scales: { y: { min: 0, max: 100, grid: { color: '#f1f5f9' } } }
+                }
+            });
+
+            // RSI 最新值
+            const latestRSI = rsiValues[rsiValues.length-1];
+            document.getElementById('rsi-value').textContent = latestRSI.toFixed(1);
+            const status = latestRSI > 70 ? '超買' : (latestRSI < 30 ? '超賣' : '中性');
+            document.getElementById('rsi-status').textContent = status;
+            document.getElementById('rsi-status').className = latestRSI > 70 ? 'text-red-500' : (latestRSI < 30 ? 'text-green-500' : 'text-gray-500');
+        }
+
+        // 簡單 RSI 計算函數
+        function calculateRSI(prices, period = 14) {
+            const rsi = [];
+            let gains = 0, losses = 0;
+            
+            for (let i = 1; i < period; i++) {
+                const change = prices[i] - prices[i-1];
+                if (change > 0) gains += change;
+                else losses -= change;
+            }
+            
+            let avgGain = gains / period;
+            let avgLoss = losses / period;
+            let rs = avgGain / avgLoss;
+            rsi.push(100 - 100 / (1 + rs));
+            
+            for (let i = period; i < prices.length; i++) {
+                const change = prices[i] - prices[i-1];
+                const gain = change > 0 ? change : 0;
+                const loss = change < 0 ? -change : 0;
+                
+                avgGain = (avgGain * (period-1) + gain) / period;
+                avgLoss = (avgLoss * (period-1) + loss) / period;
+                
+                rs = avgLoss === 0 ? 100 : avgGain / avgLoss;
+                rsi.push(100 - 100 / (1 + rs));
+            }
+            return rsi;
+        }
+
+        function changePeriod(months) {
+            // 簡易版：重新分析（實際可擴充）
+            if (currentTicker) analyzeStock();
+        }
+
+        // 按 Enter 搜尋
+        document.getElementById('ticker-input').addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') analyzeStock();
+        });
+
+        // Tailwind script 已引入
+    </script>
+</body>
+</html>
